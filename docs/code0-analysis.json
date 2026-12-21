@@ -1,0 +1,243 @@
+{
+  "source": "frigga.code0 2.3.5, bundled indexer, selected catalog rows",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "file": "server/app.js",
+      "line": 9,
+      "framework": "Express/Fastify"
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "file": "server/app.js",
+      "line": 12,
+      "framework": "Express/Fastify"
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/:id/checkout",
+      "file": "server/app.js",
+      "line": 48,
+      "framework": "Express/Fastify"
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/:id/return",
+      "file": "server/app.js",
+      "line": 55,
+      "framework": "Express/Fastify"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "status",
+      "kind": "function",
+      "file": "shared.js",
+      "line": 11
+    },
+    {
+      "name": "request",
+      "kind": "function",
+      "file": "client/api.js",
+      "line": 1
+    },
+    {
+      "name": "Editor",
+      "kind": "function",
+      "file": "client/Editor.jsx",
+      "line": 6
+    },
+    {
+      "name": "submit",
+      "kind": "function",
+      "file": "client/Editor.jsx",
+      "line": 18
+    },
+    {
+      "name": "Asset",
+      "kind": "function",
+      "file": "client/Inventory.jsx",
+      "line": 23
+    },
+    {
+      "name": "date",
+      "kind": "function",
+      "file": "client/Inventory.jsx",
+      "line": 35
+    },
+    {
+      "name": "Inventory",
+      "kind": "function",
+      "file": "client/Inventory.jsx",
+      "line": 43
+    },
+    {
+      "name": "Activity",
+      "kind": "function",
+      "file": "client/Inventory.jsx",
+      "line": 113
+    },
+    {
+      "name": "App",
+      "kind": "function",
+      "file": "client/main.jsx",
+      "line": 16
+    },
+    {
+      "name": "load",
+      "kind": "function",
+      "file": "client/main.jsx",
+      "line": 27
+    },
+    {
+      "name": "reset",
+      "kind": "function",
+      "file": "client/main.jsx",
+      "line": 47
+    },
+    {
+      "name": "save",
+      "kind": "function",
+      "file": "client/main.jsx",
+      "line": 52
+    },
+    {
+      "name": "createApp",
+      "kind": "function",
+      "file": "server/app.js",
+      "line": 5
+    },
+    {
+      "name": "transition",
+      "kind": "function",
+      "file": "server/app.js",
+      "line": 31
+    },
+    {
+      "name": "connect",
+      "kind": "function",
+      "file": "server/db.js",
+      "line": 3
+    },
+    {
+      "name": "RequestError",
+      "kind": "class",
+      "file": "server/validation.js",
+      "line": 3
+    },
+    {
+      "name": "constructor",
+      "kind": "method",
+      "file": "server/validation.js",
+      "line": 4
+    },
+    {
+      "name": "field",
+      "kind": "function",
+      "file": "server/validation.js",
+      "line": 10
+    },
+    {
+      "name": "equipment",
+      "kind": "function",
+      "file": "server/validation.js",
+      "line": 20
+    },
+    {
+      "name": "checkout",
+      "kind": "function",
+      "file": "server/validation.js",
+      "line": 33
+    },
+    {
+      "name": "request",
+      "kind": "function",
+      "file": "test/api.test.js",
+      "line": 24
+    }
+  ],
+  "imports": [
+    {
+      "src_file": "client/Editor.jsx",
+      "src_line": 3,
+      "dst_file": "shared.js"
+    },
+    {
+      "src_file": "client/Editor.jsx",
+      "src_line": 4,
+      "dst_file": "client/api.js"
+    },
+    {
+      "src_file": "client/Inventory.jsx",
+      "src_line": 13,
+      "dst_file": "shared.js"
+    },
+    {
+      "src_file": "client/main.jsx",
+      "src_line": 10,
+      "dst_file": "shared.js"
+    },
+    {
+      "src_file": "client/main.jsx",
+      "src_line": 11,
+      "dst_file": "client/Inventory.jsx"
+    },
+    {
+      "src_file": "client/main.jsx",
+      "src_line": 12,
+      "dst_file": "client/Editor.jsx"
+    },
+    {
+      "src_file": "client/main.jsx",
+      "src_line": 13,
+      "dst_file": "client/api.js"
+    },
+    {
+      "src_file": "client/main.jsx",
+      "src_line": 14,
+      "dst_file": "client/style.css"
+    },
+    {
+      "src_file": "server/app.js",
+      "src_line": 3,
+      "dst_file": "server/validation.js"
+    },
+    {
+      "src_file": "server/index.js",
+      "src_line": 2,
+      "dst_file": "server/db.js"
+    },
+    {
+      "src_file": "server/index.js",
+      "src_line": 3,
+      "dst_file": "server/app.js"
+    },
+    {
+      "src_file": "server/seed.js",
+      "src_line": 2,
+      "dst_file": "server/db.js"
+    },
+    {
+      "src_file": "server/validation.js",
+      "src_line": 1,
+      "dst_file": "shared.js"
+    },
+    {
+      "src_file": "test/api.test.js",
+      "src_line": 4,
+      "dst_file": "server/db.js"
+    },
+    {
+      "src_file": "test/api.test.js",
+      "src_line": 5,
+      "dst_file": "server/app.js"
+    },
+    {
+      "src_file": "test/api.test.js",
+      "src_line": 6,
+      "dst_file": "shared.js"
+    }
+  ]
+}
