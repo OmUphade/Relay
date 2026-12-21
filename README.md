@@ -66,7 +66,9 @@ Captured from the running application with the seeded demo inventory:
 
 ![Checkout form](docs/checkout.png)
 
-![Mobile activity log](docs/activity.png)
+<p align="center">
+  <img src="docs/activity.png" alt="Mobile activity log" width="380" />
+</p>
 
 ### Quick walkthrough
 
