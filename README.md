@@ -56,18 +56,24 @@ npm start
 
 If the server cannot open the database, check the MongoDB service, connection string and permissions. If port 4000 is busy, set `PORT` in `.env` and open that port instead.
 
-## Screenshots and one-minute demo
+## Screenshots
 
-These screenshots were captured from the running application with the demo inventory.
+Captured from the running application with the seeded demo inventory:
+
+- **Inventory view:** shown at the top of this README ([docs/inventory.png](docs/inventory.png))
+- **Checkout form:** [docs/checkout.png](docs/checkout.png)
+- **Mobile activity log:** [docs/activity.png](docs/activity.png)
+
+![Checkout form](docs/checkout.png)
+
+![Mobile activity log](docs/activity.png)
+
+### Quick walkthrough
 
 1. Search **AUD-002**. Select **Check out**, enter a borrower and choose tomorrow’s date.
 2. Reload the page and search for the borrower. Confirm the loan persisted.
 3. Click **Return** and confirm. Open **Activity** and search **AUD-002** to see both events.
 4. Return to **Inventory** and select **Overdue** to see which borrowers need a reminder.
-
-[View the checkout form](docs/checkout.png) · [View mobile activity](docs/activity.png)
-
-![Checkout form](docs/checkout.png)
 
 ## Stack and structure
 
@@ -108,103 +114,152 @@ Errors use an `error` message. Common responses include 400 for invalid data, 40
 npm test
 ```
 
-The first run downloads a MongoDB 7.0.24 binary if absent. The suite uses an isolated temporary database and ignores the application connection string. On Windows machines with MongoDB 8 already installed locally, you can pass `MONGOMS_SYSTEM_BINARY` to reuse the local `mongod.exe`. Eleven tests cover field validation, normalization and unique index, simultaneous duplicate tags differing only by case and whitespace, invalid IDs and dates, concurrent checkout and stale returns, simultaneous returns, UTC status, the 100-event retention limit, a year boundary, HTTP middleware error responses (413/400/404) and return edge cases.
+The first run downloads a MongoDB 7.0.24 binary if absent. The suite uses an isolated temporary database and ignores the application connection string. On Windows machines with MongoDB 8 already installed locally, pass `MONGOMS_SYSTEM_BINARY` to reuse the local `mongod.exe`:
 
-Browser checks during development covered adding an item, duplicate ID recovery, checkout, persistence across reload, return, activity search, category and status filters, and horizontal overflow at six widths from 320 to 1440 pixels. These checks ran in Chromium against both development and compiled builds. The browser checks are separate from `npm test`.
+```powershell
+$env:MONGOMS_SYSTEM_BINARY="C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe"
+npm test
+```
+
+### Automated test suite — 11 / 11 passing
+
+| # | Test case (`test/api.test.js`) | Verified behavior |
+| --- | --- | --- |
+| 1 | Required fields, types, category and asset format | Rejects invalid inputs with `400` |
+| 2 | Normalization, unique index and persistence | Trims/uppercases tags, persists, rejects duplicates with `409` |
+| 3 | Simultaneous duplicate tags differing only by case and whitespace | Returns one `201`, one `409` and stores one document |
+| 4 | Invalid IDs, missing records and invalid due dates | Returns `400` / `404` appropriately |
+| 5 | Simultaneous checkouts, returns, stale requests and event consistency | Atomic `200`/`409` checkout and stale-return protection |
+| 6 | Simultaneous returns clear the loan and record exactly one return | Returns one `200`, one `409` and one `Returned` event |
+| 7 | Due dates remain current until the end of the UTC day | Status transitions accurately on UTC day boundary |
+| 8 | Full history drops the oldest entry and keeps the new checkout | Enforces `$slice: -100` retention limit |
+| 9 | Item becomes overdue at the next UTC date across a year boundary | `2026-12-31` → `2027-01-01` rolls to `Overdue` |
+| 10 | Oversized payloads, malformed JSON and unknown API routes | Returns `413`, `400` and `404` |
+| 11 | Return rejects invalid `loanId`, missing equipment and already-available items | Returns `400`, `404` and `409` |
+
+### Additional live checks performed
+
+- **Concurrent checkout test against live server + MongoDB:** two simultaneous checkouts for temporary item `TMP-CONC` returned `HTTP 200, HTTP 409` (`TMP-CONC` removed afterward, keeping 12 demo items).
+- **Production build & smoke test:** `npm run build` succeeded (`dist/` compiled cleanly), `GET /` returned `HTTP 200` and `GET /api/items` returned all 12 seeded items.
 
 ## AI-Assisted Development with Code0
 
-Interactive analysis, code review and test authoring used the official [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) (`frigga.code0`, version 2.3.5) inside VS Code, alongside its static analysis output in [docs/code0-analysis.json](docs/code0-analysis.json). Captured VS Code screenshots are organized in `docs/code0/` (`1.0.png`–`1.3.png`, `2.0.png`–`2.3.png`, `3.0.png`–`3.3.png`, `4.0.png`–`4.1.png`, `5.0.png`–`5.2.png`).
+Interactive analysis, code review and test authoring were performed with the official [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) (`frigga.code0`, version 2.3.5) inside VS Code, alongside its static analysis output in [docs/code0-analysis.json](docs/code0-analysis.json).
+
+| Activity | Focus | Result | Screenshots |
+| --- | --- | --- | --- |
+| [1. Architecture Analysis](#1-application-architecture-analysis) | MERN structure & request lifecycle | Mapped full stack & trade-offs | 4 captures (`1.0`–`1.3`) |
+| [2. Backend API Review](#2-backend-api-review) | Validation, status codes & DB ops | Verified routes; noted edge cases | 4 captures (`2.0`–`2.3`) |
+| [3. MongoDB Concurrency](#3-mongodb-concurrency-handling) | Atomic updates & stale returns | Verified `HTTP 200 / 409` live | 4 captures (`3.0`–`3.3`) |
+| [4. Frontend Review](#4-frontend-review-and-improvement) | State, a11y & minimal UI | Memoized filters & improved a11y | 2 captures (`4.0`–`4.1`) |
+| [5. Testing & Debugging](#5-testing-and-debugging) | Missing edge cases & `node:test` | **11 / 11 tests passing** | 3 captures (`5.0`–`5.2`) |
 
 ### 1. Application Architecture Analysis
 
-**Objective**
+**Objective:** Understand the complete application architecture and request-response lifecycle.
 
-Understand the complete application architecture and request-response lifecycle.
+**How Code0 helped:** Code0 mapped the full MERN-style structure (`client/`, `server/`, `test/`, `shared.js`), traced how Express 5 serves both the REST API and React/Vite UI on port 4000, and flagged key trade-offs: client-side filtering without pagination, no edit/delete endpoints, embedded history capped at 100 events, `save()` prepending updated items regardless of `_id` sort order and local-only production readiness (no HTTPS/auth/rate limiting).
 
-**How Code0 helped**
+**Independent verification:** Manually inspected `client/main.jsx`, `client/api.js`, `server/app.js` and `server/db.js` to trace how `fetch('/api/items' + path)` reaches Express 5, passes validation and writes to the `relay.equipment` MongoDB collection with its unique `{ tag: 1 }` index.
 
-Code0 mapped the full MERN-style structure (`client/`, `server/`, `test/`, `shared.js`), traced how Express 5 serves both the REST API and React/Vite UI on port 4000, and flagged key trade-offs: client-side filtering without pagination, no edit/delete endpoints, embedded history capped at 100 events, `save()` prepending updated items regardless of `_id` sort order and local-only production readiness (no HTTPS/auth/rate limiting). Screenshots: `docs/code0/1.0.png`–`1.3.png`.
+**Outcome:** Confirmed the single-server architecture and its documented scope trade-offs. No files were modified in this activity.
 
-**Independent verification**
+![Code0 architecture analysis summary](docs/code0/1.3.png)
 
-Manually inspected `client/main.jsx`, `client/api.js`, `server/app.js` and `server/db.js` to trace how `fetch('/api/items' + path)` reaches Express 5, passes validation and writes to the `relay.equipment` MongoDB collection with its unique `{ tag: 1 }` index.
+<details>
+<summary>View all 4 screenshots for Activity 1</summary>
 
-**Outcome**
+![Activity 1 — prompt and mapping](docs/code0/1.0.png)
+![Activity 1 — architecture and folder structure](docs/code0/1.1.png)
+![Activity 1 — frontend architecture](docs/code0/1.2.png)
+![Activity 1 — weaknesses and summary](docs/code0/1.3.png)
 
-Confirmed the single-server architecture and its documented scope trade-offs. No files were modified in this activity.
+</details>
 
 ### 2. Backend API Review
 
-**Objective**
+**Objective:** Review all Express.js endpoints for validation, HTTP status codes, duplicate handling, error responses and database operations.
 
-Review all Express.js endpoints for validation, HTTP status codes, duplicate handling, error responses and database operations.
+**How Code0 helped:** Code0 reviewed all four endpoints (`GET /api/items`, `POST /api/items`, `POST /api/items/:id/checkout`, `POST /api/items/:id/return`), verified atomic `findOneAndUpdate()` and unique-index `11000` → `409` handling, and flagged three concrete edge cases: `null` JSON bodies causing HTTP 500 instead of 400 in `server/validation.js`, `ObjectId.isValid()` accepting some 12-character non-hex strings and the extra `findOne()` read before the atomic return update.
 
-**How Code0 helped**
+**Independent verification:** Reviewed `server/app.js` and `server/validation.js`, and sent live requests against the running Express server and MongoDB: invalid item payload (`400`), duplicate asset tag `CAM-001` (`409`) and unknown `/api/*` route (`404`).
 
-Code0 reviewed all four endpoints (`GET /api/items`, `POST /api/items`, `POST /api/items/:id/checkout`, `POST /api/items/:id/return`), verified atomic `findOneAndUpdate()` and unique-index `11000` → `409` handling, and flagged three concrete edge cases: `null` JSON bodies causing HTTP 500 instead of 400 in `server/validation.js`, `ObjectId.isValid()` accepting some 12-character non-hex strings and the extra `findOne()` read before the atomic return update. Screenshots: `docs/code0/2.0.png`–`2.3.png`.
+**Outcome:** Confirmed proper validation, normalization and error handling across all core routes, and documented the `null` body and 12-character `ObjectId.isValid()` edge cases as follow-up improvements. No files were modified in this activity.
 
-**Independent verification**
+![Code0 backend API review summary](docs/code0/2.3.png)
 
-Reviewed `server/app.js` and `server/validation.js`, and sent live requests against the running Express server and MongoDB: invalid item payload (`400`), duplicate asset tag `CAM-001` (`409`) and unknown `/api/*` route (`404`).
+<details>
+<summary>View all 4 screenshots for Activity 2</summary>
 
-**Outcome**
+![Activity 2 — prompt](docs/code0/2.0.png)
+![Activity 2 — genuine edge cases](docs/code0/2.1.png)
+![Activity 2 — endpoint behavior table](docs/code0/2.2.png)
+![Activity 2 — database operations and recommendations](docs/code0/2.3.png)
 
-Confirmed proper validation, normalization and error handling across all core routes, and documented the `null` body and 12-character `ObjectId.isValid()` edge cases as follow-up improvements. No files were modified in this activity.
+</details>
 
 ### 3. MongoDB Concurrency Handling
 
-**Objective**
+**Objective:** Analyse the checkout and return implementation for race conditions, atomic updates and stale return requests.
 
-Analyse the checkout and return implementation for race conditions, atomic updates and stale return requests.
+**How Code0 helped:** Code0 analysed the conditional `findOneAndUpdate()` queries (`{ loan: null }` for checkout and `{ 'loan.id': new ObjectId(id) }` for return), explaining why MongoDB document-level atomicity guarantees mutual exclusion without multi-document transactions. It also noted the small race window where `server/app.js` reads `current.loan.borrower` before the atomic return update, plus the extra `findOne()` used to distinguish `404` from `409`.
 
-**How Code0 helped**
+**Independent verification:** Inspected `transition()` in `server/app.js` and sent two simultaneous checkout requests against the same temporary available asset (`TMP-CONC`) on the live server.
 
-Code0 analysed the conditional `findOneAndUpdate()` queries (`{ loan: null }` for checkout and `{ 'loan.id': new ObjectId(id) }` for return), explaining why MongoDB document-level atomicity guarantees mutual exclusion without multi-document transactions. It also noted the small race window where `server/app.js` reads `current.loan.borrower` before the atomic return update, plus the extra `findOne()` used to distinguish `404` from `409`. Screenshots: `docs/code0/3.0.png`–`3.3.png`.
+**Outcome:** The concurrent checkout produced `HTTP 200, HTTP 409`, confirming MongoDB prevents double-checkout and stale returns leave newer loans intact. Temporary record `TMP-CONC` was removed afterward so the demo dataset remained at 12 items.
 
-**Independent verification**
+![Code0 MongoDB concurrency conclusion](docs/code0/3.3.png)
 
-Inspected `transition()` in `server/app.js` and sent two simultaneous checkout requests against the same temporary available asset (`TMP-CONC`) on the live server.
+<details>
+<summary>View all 4 screenshots for Activity 3</summary>
 
-**Outcome**
+![Activity 3 — prompt and checkout concurrency](docs/code0/3.0.png)
+![Activity 3 — sequential atomic update](docs/code0/3.1.png)
+![Activity 3 — return concurrency](docs/code0/3.2.png)
+![Activity 3 — race analysis and conclusion](docs/code0/3.3.png)
 
-The concurrent checkout produced `HTTP 200, HTTP 409`, confirming MongoDB prevents double-checkout and stale returns leave newer loans intact. Temporary record `TMP-CONC` was removed afterward so the demo dataset remained at 12 items.
+</details>
 
 ### 4. Frontend Review and Improvement
 
-**Objective**
+**Objective:** Review the React components for state management, unnecessary re-renders, accessibility, responsive design and form handling while preserving the minimal visual design.
 
-Review the React components for state management, unnecessary re-renders, accessibility, responsive design and form handling while preserving the minimal visual design.
+**How Code0 helped:** Code0 reviewed the React components and CSS without recommending extra state libraries or dependencies. It confirmed the existing `useMemo` filtering, `:focus-visible` outlines, labels, modal semantics and busy states were solid, and noted practical UX improvements: keeping cached rows visible during refresh/errors, preserving row position on update, adding column labels on narrow mobile layouts, trimming whitespace-only inputs before submit and checking dialog focus return on close.
 
-**How Code0 helped**
+**Independent verification:** Reviewed all React components and CSS, implemented minimal accessibility and state improvements (no cards, gradients, neon colours or new dependencies), and rebuilt with `npm run build` (`vite build` succeeded cleanly).
 
-Code0 reviewed the React components and CSS without recommending extra state libraries or dependencies. It confirmed the existing `useMemo` filtering, `:focus-visible` outlines, labels, modal semantics and busy states were solid, and noted practical UX improvements: keeping cached rows visible during refresh/errors, preserving row position on update, adding column labels on narrow mobile layouts, trimming whitespace-only inputs before submit and checking dialog focus return on close. Screenshots: `docs/code0/4.0.png`–`4.1.png`.
+**Outcome:** Memoized filtered/sorted lists with `useMemo` and skipped empty notice timers in `client/main.jsx`; added stable composite keys, `scope="col"`, `aria-label` on row actions and `aria-hidden="true"` on decorative icons in `client/Inventory.jsx`; added `autoFocus` and `aria-busy` in `client/Editor.jsx`; and added `:focus-visible` outlines in `client/style.css`.
 
-**Independent verification**
+![Code0 frontend review summary](docs/code0/4.1.png)
 
-Reviewed all React components and CSS, implemented minimal accessibility and state improvements (no cards, gradients, neon colours or new dependencies), and rebuilt with `npm run build` (`vite build` succeeded cleanly in `4.31s`).
+<details>
+<summary>View all 2 screenshots for Activity 4</summary>
 
-**Outcome**
+![Activity 4 — prompt](docs/code0/4.0.png)
+![Activity 4 — review findings](docs/code0/4.1.png)
 
-Memoized filtered/sorted lists with `useMemo` and skipped empty notice timers in `client/main.jsx`; added stable composite keys, `scope="col"`, `aria-label` on row actions and `aria-hidden="true"` on decorative icons in `client/Inventory.jsx`; added `autoFocus` and `aria-busy` in `client/Editor.jsx`; and added `:focus-visible` outlines in `client/style.css`.
+</details>
 
 ### 5. Testing and Debugging
 
-**Objective**
+**Objective:** Identify missing edge cases in the existing automated test suite and implement two additional meaningful tests using `node:test`.
 
-Identify missing edge cases in the existing automated test suite and implement two additional meaningful tests using `node:test`.
+**How Code0 helped:** Code0 reviewed `test/api.test.js` and added two integration tests using the existing `node:test` harness without changing production code: (1) simultaneous creates with tags differing only by case/whitespace (`201`, `409`, 1 stored item), and (2) simultaneous returns for the same loan (`200`, `409`, cleared loan, 1 return event). It also noted remaining edge-case candidates (`null` JSON bodies, 12-char non-hex IDs, exact field-length boundaries and cross-item return loan IDs).
 
-**How Code0 helped**
+**Independent verification:** Verified both new tests alongside the HTTP middleware error (`413`/`400`/`404`) and return edge-case tests by running `npm test` against local MongoDB 8.0 (`MONGOMS_SYSTEM_BINARY`).
 
-Code0 reviewed `test/api.test.js` and added two integration tests using the existing `node:test` harness without changing production code: (1) simultaneous creates with tags differing only by case/whitespace (`201`, `409`, 1 stored item), and (2) simultaneous returns for the same loan (`200`, `409`, cleared loan, 1 return event). It also noted remaining edge-case candidates (`null` JSON bodies, 12-char non-hex IDs, exact field-length boundaries and cross-item return loan IDs). Screenshots: `docs/code0/5.0.png`–`5.2.png`.
+**Outcome:** All **11 of 11** automated tests passed (0 failed, 0 skipped).
 
-**Independent verification**
+![Code0 test additions and 11 passing tests](docs/code0/5.2.png)
 
-Verified both new tests alongside the previously added HTTP middleware error (`413`/`400`/`404`) and return edge-case tests by running `npm test` against local MongoDB 8.0 (`MONGOMS_SYSTEM_BINARY`).
+<details>
+<summary>View all 3 screenshots for Activity 5</summary>
 
-**Outcome**
+![Activity 5 — prompt and test writer](docs/code0/5.0.png)
+![Activity 5 — running npm test](docs/code0/5.1.png)
+![Activity 5 — validation result](docs/code0/5.2.png)
 
-All **11 of 11** automated tests passed in `4.85s` (0 failed, 0 skipped).
+</details>
 
 ## Scope and limitations
 
